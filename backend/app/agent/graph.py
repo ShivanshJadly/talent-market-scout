@@ -15,7 +15,7 @@ from .assessment import assess_request
 from .postings import filter_postings
 from .report import write_brief
 from .routing import MAX_RETRIES, route_request, route_results
-from .search import broaden_search, fetch_postings, plan_search
+from .search import ApprovedSearch, broaden_search, fetch_postings, plan_search
 from .state import ScoutInput, ScoutState, SearchPlan
 
 Node = Callable[[ScoutState], dict[str, object]]
@@ -77,6 +77,22 @@ def check_volume(state: ScoutState) -> dict:
     return updates
 
 
+def review_search_plan(state: ScoutState) -> dict[str, object]:
+    original = state["plan"]
+    answer = interrupt({"kind": "search_plan", "plan": original})
+    approved = ApprovedSearch.model_validate(answer).model_dump()
+    for field, fixed in (("days_back", "fixed_days_back"), ("radius_km", "fixed_radius")):
+        approved[fixed] = approved[fixed] or original.get(fixed, False) or approved[field] != original.get(field)
+    notes = [*state["assumptions"], "The user approved the search plan before collection."]
+    updates = {"plan": approved, "assumptions": notes}
+    if any(approved[field] != original[field] for field in ("country", "location")):
+        market = approved["country"].upper()
+        scope = f"{approved['location']} ({market})" if approved["location"] else market
+        updates["details"] = {**state.get("details", {}), "location": scope}
+        notes.append(f"The approved search location was {scope}.")
+    return updates
+
+
 def add_search(
     graph: StateGraph,
     planner: Callable[[ScoutState], SearchPlan],
@@ -93,7 +109,13 @@ def add_search(
 
     graph.add_node("plan_search", plan_node)
     graph.add_node("fetch", fetch)
-    graph.add_edge("plan_search", "fetch")
+    graph.add_node("review_search_plan", review_search_plan)
+    graph.add_conditional_edges(
+        "plan_search",
+        lambda state: "review_search_plan" if state.get("review_plan") else "fetch",
+        ["review_search_plan", "fetch"],
+    )
+    graph.add_edge("review_search_plan", "fetch")
 
 
 def add_filtering(

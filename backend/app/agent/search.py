@@ -44,6 +44,10 @@ class PlannedSearch(BaseModel):
     fixed_radius: bool = False
 
 
+class ApprovedSearch(PlannedSearch):
+    country: AdzunaCountry
+
+
 class SearchError(RuntimeError):
     """A search failure safe to display without credentials or response bodies."""
 

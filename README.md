@@ -5,6 +5,29 @@ workflow. Gemini assesses hiring requests and asks targeted questions when the
 role or location needs clarification. The graph accepts search and reporting
 functions through `ScoutNodes`.
 
+## Web dashboard
+
+Complete the Python setup below first. Build the React frontend with
+Node.js 20.19+ or 22.12+ and start FastAPI from the repository root.
+
+```powershell
+npm --prefix frontend ci
+npm --prefix frontend run build
+.venv/Scripts/python.exe -m uvicorn backend.app.web:app --host 127.0.0.1 --port 8000
+```
+
+Open [Talent Market Scout](http://127.0.0.1:8000). Enter a role and location,
+add any hiring preferences, and run the scout. The optional plan review pauses
+before fetching and lets you edit the title variants, market, radius, date
+window, and evidence target. Results include confidence, pay, employers,
+skills, source filters, and JSON and Markdown downloads.
+Edited date and radius limits stay fixed during collection retries.
+
+The local server stores checkpoints in `scout-web.sqlite`. The run URL restores
+the same thread after a refresh. For frontend development, keep FastAPI on port
+8000 and run `npm --prefix frontend run dev` in a second terminal. Vite proxies
+the API to FastAPI.
+
 ## Setup
 
 Run from the repository root in PowerShell with Python 3.12.
