@@ -119,6 +119,28 @@ same mode and database on resume if the run pauses for clarification.
 Adzuna provides description snippets, so the extracted skills and pay periods
 reflect the text available in the API response.
 
+### Confidence and hiring outlook
+
+The analysis preview reports a confidence tag and supporting posting count for
+each metric, named employer, and skill. **High** requires at least 50 supporting
+postings and 75% coverage. **Medium** requires at least 15 supporting postings
+and 50% coverage. Other results are **Low**. Demand coverage measures progress
+against the collection target. Other coverage measures the share of retained
+postings with usable evidence for that metric. Individual employer and skill
+ratings use the coverage of their parent metric. Compensation drops one level,
+with a floor of Low, when the middle 50% of annual pay spans more than half the
+median.
+
+The outlook uses observed competition over the latest 30 days. Fewer than 15
+dated postings or under 50% date or recent employer coverage yields a
+provisional **Competitive** outlook. With sufficient evidence, **Hard to fill**
+requires at least 40 recent postings and 10 named employers. **Favourable**
+requires at most 10 recent postings and five employers, a 30-day or longer
+search, a met target, and at least 75% date and recent employer coverage.
+Other runs return **Competitive**, flagged as provisional when the target falls
+short. Each outlook includes one reason. Candidate supply and time-to-hire
+require separate evidence.
+
 ### Full workflow wiring
 
 `open_graph(nodes, database)` opens a SQLite checkpointer and yields the compiled

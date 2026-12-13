@@ -82,6 +82,9 @@ def main() -> int:
             summary.update({
                 "analysis_date": result["analysis_date"],
                 "stats": result["stats"],
+                "confidence": result["confidence"],
+                "confidence_evidence": result["confidence_evidence"],
+                "hiring_outlook": result["outlook"],
                 "analysis_errors": result["errors"],
             })
         print(json.dumps(summary, indent=2))

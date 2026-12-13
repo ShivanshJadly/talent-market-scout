@@ -8,6 +8,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
+from .analysis.judgment import rate_market
 from .analysis.market import dispatch_batches, merge_analysis, start_analysis
 from .analysis.skills import extract_skills
 from .assessment import assess_request
@@ -156,11 +157,13 @@ def open_graph(
             graph.add_node("start_analysis", start_analysis)
             graph.add_node("extract_skills", extract_skills)
             graph.add_node("merge_analysis", merge_analysis)
+            graph.add_node("rate_market", rate_market)
             graph.add_conditional_edges(
                 "start_analysis", dispatch_batches, ["extract_skills", "merge_analysis"]
             )
             graph.add_edge("extract_skills", "merge_analysis")
-            graph.add_edge("merge_analysis", END)
+            graph.add_edge("merge_analysis", "rate_market")
+            graph.add_edge("rate_market", END)
         add_filtering(graph, filter_postings, broaden_search, "start_analysis" if analyse else END)
         ready = "plan_search"
     graph.add_conditional_edges(

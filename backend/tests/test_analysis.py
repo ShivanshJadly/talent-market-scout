@@ -45,6 +45,8 @@ def test_demand_counts_valid_dates_and_ranks_employers():
         "employer_counts": {"Sample Ltd": 2, "Alpha Ltd": 1},
         "posted_last_7_days": 1,
         "posted_last_30_days": 2,
+        "named_postings_last_30_days": 2,
+        "employers_last_30_days": 1,
         "unknown_posting_dates": 2,
         "oldest_posted_at": "2026-11-10",
         "newest_posted_at": "2026-12-09",
@@ -123,6 +125,9 @@ def test_analysis_fans_out_and_merges_more_than_200_postings(monkeypatch):
     assert result["stats"]["skill_counts"] == {"PostgreSQL": count, "SQL": count}
     assert result["stats"]["skill_percentages"]["PostgreSQL"] == 100
     assert len(result["stats"]["skill_posting_ids"]["PostgreSQL"]) == count
+    assert result["confidence"]["skill:PostgreSQL"] == "High"
+    assert result["outlook"]["rating"] == "Competitive"
+    assert result["outlook"]["provisional"] is True
     assert not result["errors"]
 
 

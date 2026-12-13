@@ -65,6 +65,8 @@ class DemandStats(TypedDict):
     employer_counts: dict[str, int]
     posted_last_7_days: int
     posted_last_30_days: int
+    named_postings_last_30_days: int
+    employers_last_30_days: int
     unknown_posting_dates: int
     oldest_posted_at: str | None
     newest_posted_at: str | None
@@ -93,6 +95,22 @@ class MarketStats(DemandStats, CompensationStats, SkillStats):
     pass
 
 
+Confidence = Literal["High", "Medium", "Low"]
+Outlook = Literal["Favourable", "Competitive", "Hard to fill"]
+
+
+class ConfidenceEvidence(TypedDict):
+    supporting_postings: int
+    coverage: float
+    reason: str
+
+
+class HiringOutlook(TypedDict):
+    rating: Outlook
+    reason: str
+    provisional: bool
+
+
 class ScoutState(ScoutInput, total=False):
     details: HiringDetails
     questions: list[str]
@@ -106,7 +124,9 @@ class ScoutState(ScoutInput, total=False):
     analysis_date: str
     batches: Annotated[list[BatchResult], add]
     stats: MarketStats
-    confidence: dict[str, Literal["High", "Medium", "Low"]]
+    confidence: dict[str, Confidence]
+    confidence_evidence: dict[str, ConfidenceEvidence]
+    outlook: HiringOutlook
     brief: dict[str, object]
     markdown: str
     errors: list[str]
