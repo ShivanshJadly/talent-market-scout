@@ -1,6 +1,6 @@
 import {
   DownloadSimple, ArrowSquareOut, Buildings, ChartBarHorizontal, CurrencyCircleDollar,
-  FileText, MapPin, MagnifyingGlass, TrendUp,
+  FileText, MapPin, MagnifyingGlass, TrendUp, WarningCircle,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { downloadUrl } from "./api.js";
@@ -152,6 +152,7 @@ export default function BriefView({ run }) {
   const employers = brief.insights.filter((entry) => entry.category === "Demand" && entry !== volume && entry !== recency);
   const skills = brief.insights.filter((entry) => entry.category === "Skills" && entry.metrics.share_percent != null);
   const outlook = brief.hiring_outlook;
+  const partial = brief.run_notes.collection_interrupted;
   return (
     <section className="brief-view" aria-labelledby="brief-heading">
       <div className="brief-banner">
@@ -169,6 +170,12 @@ export default function BriefView({ run }) {
         <div><span>Median annual pay</span><strong>{salary.metrics.median == null ? "Unavailable" : money(salary.metrics.median, salary.metrics.currency)}</strong></div>
         <div><span>Hiring outlook</span><strong>{outlook.rating}</strong>{outlook.provisional && <small>Provisional</small>}</div>
       </div>
+      {(partial || brief.run_notes.insufficient_data) && <div className="alert" role="status">
+        <WarningCircle size={18} aria-hidden="true" />
+        {partial
+          ? "Collection stopped early. This brief uses the available evidence."
+          : `Found ${brief.run_notes.postings_analyzed} of the ${brief.run_notes.target_postings} requested postings.`}
+      </div>}
       <div className="view-switch" aria-label="Brief views">
         <button type="button" aria-pressed={view === "insights"} onClick={() => setView("insights")}>Insights</button>
         <button type="button" aria-pressed={view === "sources"} onClick={() => setView("sources")}>Sources <span>{brief.sources.length}</span></button>

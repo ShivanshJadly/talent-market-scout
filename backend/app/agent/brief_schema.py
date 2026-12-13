@@ -77,6 +77,7 @@ class RunNotes(BaseModel):
     target_postings: NonNegativeInt
     search_retries: NonNegativeInt
     insufficient_data: bool
+    collection_interrupted: bool = False
     assumptions: list[str]
     errors: list[str]
 

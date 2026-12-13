@@ -32,6 +32,7 @@ def test_live_search_graph_uses_gemini_calls_and_paginates(monkeypatch):
     )
     tool_model = client.bind_tools.return_value
     tool_model.invoke.side_effect = [
+        AIMessage(content="I would search for reporting analysts first."),
         select_title("Software Engineer", "outside_plan"),
         select_title("Reporting Analyst", "reporting"),
         select_title("Data Analyst", "data"),
@@ -53,6 +54,7 @@ def test_live_search_graph_uses_gemini_calls_and_paginates(monkeypatch):
 
     client.with_structured_output.assert_called_once_with(PlannedSearch, method="json_schema")
     assert client.bind_tools.call_args.kwargs["tool_choice"] == "search_adzuna"
+    assert tool_model.invoke.call_count == 4
     assert result["plan"]["titles"] == ["Data Analyst", "Reporting Analyst"]
     assert search_jobs.call_args_list == [
         call("in", "Reporting Analyst", "Bangalore", 1, 2, days_back=30, radius_km=25),

@@ -5,7 +5,7 @@ from langchain_core.exceptions import ModelError, OutputParserException
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field, ValidationError
 
-from ...clients import gemini
+from ...clients import gemini, invoke_structured
 from ..assessment import NonBlank
 from ..postings import text_key
 from ..state import BatchResult, Posting, SkillStats
@@ -61,7 +61,7 @@ def extract_skills(state: SkillBatch) -> dict[str, list[BatchResult]]:
     ]
     try:
         model = gemini().with_structured_output(SkillExtraction, method="json_schema")
-        extraction = model.invoke([
+        extraction = invoke_structured(model, SkillExtraction, [
             SystemMessage(SKILL_PROMPT),
             HumanMessage(json.dumps(excerpts, ensure_ascii=False)),
         ])

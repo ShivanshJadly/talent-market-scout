@@ -4,7 +4,7 @@ from typing import Annotated, Self
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from ..clients import gemini
+from ..clients import gemini, invoke_structured
 from .state import ScoutState
 
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -46,7 +46,9 @@ def assess_request(state: ScoutState) -> dict[str, object]:
         ensure_ascii=False,
     )
     model = gemini().with_structured_output(RequestAssessment, method="json_schema")
-    assessment = model.invoke([SystemMessage(ASSESSMENT_PROMPT), HumanMessage(request)])
+    assessment = invoke_structured(
+        model, RequestAssessment, [SystemMessage(ASSESSMENT_PROMPT), HumanMessage(request)]
+    )
     return {
         "details": assessment.model_dump(exclude={"questions"}, exclude_none=True),
         "questions": assessment.questions,

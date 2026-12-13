@@ -122,6 +122,7 @@ class ScoutState(ScoutInput, total=False):
     filter_counts: FilterCounts
     retry_count: int
     insufficient_data: bool
+    collection_interrupted: bool
     analysis_date: str
     batches: Annotated[list[BatchResult], add]
     stats: MarketStats

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.agent.analysis.skills import PostingSkills, SkillExtraction
 from backend.app.agent.brief_schema import MarketBrief
+from backend.app.agent.search import CollectionError
 from backend.app.web import create_app
 
 
@@ -74,3 +75,44 @@ def test_web_run_clarifies_reviews_and_downloads(monkeypatch, tmp_path):
         assert brief.recommendations.leading_skills == ["AutoCAD"]
         assert brief.run_notes.clarifications[0].answer == "Civil engineering"
         assert client.get(f"/api/runs/{run_id}/brief/md").text.startswith("# Civil Engineer in Austin (US)")
+
+
+def test_web_retry_resumes_failed_fetch_after_server_restart(monkeypatch, tmp_path):
+    assess = Mock(return_value={
+        "details": {"role": "Data Analyst", "location": "London"},
+        "questions": [],
+    })
+    planner = Mock(return_value={
+        "titles": ["Data Analyst"], "location": "London", "country": "gb",
+        "days_back": 30, "target_count": 1,
+    })
+    fetch = Mock(side_effect=[
+        CollectionError("Adzuna returned HTTP 503.", []),
+        [{"id": "source", "title": "Data Analyst", "description": "SQL skills"}],
+    ])
+    model = Mock()
+    model.with_structured_output.return_value.invoke.return_value = SkillExtraction(
+        postings=[PostingSkills(index=0, skills=["SQL"])]
+    )
+    monkeypatch.setattr("backend.app.agent.graph.assess_request", assess)
+    monkeypatch.setattr("backend.app.agent.graph.plan_search", planner)
+    monkeypatch.setattr("backend.app.agent.graph.fetch_postings", fetch)
+    monkeypatch.setattr("backend.app.agent.analysis.skills.gemini", lambda: model)
+
+    database = tmp_path / "web-retry.sqlite"
+    with TestClient(create_app(database)) as client:
+        run_id = client.post("/api/runs", json={"request": "Data Analyst, London"}).json()["id"]
+        failed = wait_for(client, run_id, "failed")
+        assert failed["error"] == "Adzuna returned HTTP 503."
+        assert failed["stage"] == "fetch"
+
+    with TestClient(create_app(database)) as client:
+        assert client.get(f"/api/runs/{run_id}").json()["status"] == "failed"
+        assert client.post(f"/api/runs/{run_id}/retry").status_code == 202
+        completed = wait_for(client, run_id, "complete")
+        assert completed["retained_count"] == 1
+        assert client.post(f"/api/runs/{run_id}/retry").status_code == 409
+
+    assess.assert_called_once()
+    planner.assert_called_once()
+    assert fetch.call_count == 2

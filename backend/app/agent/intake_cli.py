@@ -100,6 +100,9 @@ def main() -> int:
                 for job in postings
             ],
         }
+        if result.get("collection_interrupted"):
+            summary["collection_interrupted"] = True
+            summary["collection_errors"] = result["errors"]
         if args.analyse:
             summary.update({
                 "analysis_date": result["analysis_date"],

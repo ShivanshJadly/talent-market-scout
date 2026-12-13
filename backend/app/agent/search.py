@@ -2,11 +2,12 @@ import json
 from typing import Literal
 
 import httpx
+from langchain_core.exceptions import ModelError
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-from ..clients import gemini, search_jobs
+from ..clients import gemini, invoke_structured, search_jobs
 from ..config import MissingSetting
 from .assessment import NonBlank
 from .state import ScoutState, SearchPlan
@@ -52,6 +53,12 @@ class SearchError(RuntimeError):
     """A search failure safe to display without credentials or response bodies."""
 
 
+class CollectionError(SearchError):
+    def __init__(self, message: str, postings: list[dict[str, object]]):
+        super().__init__(message)
+        self.postings = postings
+
+
 def plan_search(state: ScoutState) -> SearchPlan:
     context = json.dumps(
         {
@@ -62,7 +69,7 @@ def plan_search(state: ScoutState) -> SearchPlan:
         ensure_ascii=False,
     )
     model = gemini().with_structured_output(PlannedSearch, method="json_schema")
-    plan = model.invoke([SystemMessage(PLAN_PROMPT), HumanMessage(context)])
+    plan = invoke_structured(model, PlannedSearch, [SystemMessage(PLAN_PROMPT), HumanMessage(context)])
     if plan.country is None:
         raise SearchError("Adzuna coverage could not be established for that location.")
     # Keep Gemini's ordering while removing repeated variants.
@@ -117,11 +124,15 @@ def fetch_postings(state: ScoutState) -> list[dict[str, object]]:
             except MissingSetting:
                 raise
             except httpx.HTTPStatusError as error:
-                raise SearchError(f"Adzuna returned HTTP {error.response.status_code}.") from None
+                status = error.response.status_code
+                message = f"Adzuna returned HTTP {status}."
+                if status == 429:
+                    message += " Try again after its rate limit resets."
+                raise CollectionError(message, postings) from None
             except httpx.RequestError as error:
-                raise SearchError(f"Adzuna request failed ({type(error).__name__}).") from None
+                raise CollectionError(f"Adzuna request failed ({type(error).__name__}).", postings) from None
             except ValueError:
-                raise SearchError("Adzuna returned an invalid response.") from None
+                raise CollectionError("Adzuna returned an invalid response.", postings) from None
 
             postings.extend(jobs)
             count += len(jobs)
@@ -147,14 +158,23 @@ def fetch_postings(state: ScoutState) -> list[dict[str, object]]:
         HumanMessage(json.dumps(plan, ensure_ascii=False)),
     ]
     for _ in range(len(remaining) + 2):
-        reply = model.invoke(messages)
-        calls = reply.tool_calls
-        if len(calls) != 1 or calls[0]["name"] != search_adzuna.name:
-            raise SearchError("Gemini did not return a valid Adzuna tool call.")
+        try:
+            reply = model.invoke(messages)
+        except ModelError:
+            if not postings:
+                raise
+            raise CollectionError("Gemini stopped before finishing search selection.", postings) from None
+        calls = getattr(reply, "tool_calls", [])
+        if (
+            len(calls) != 1 or calls[0]["name"] != search_adzuna.name
+            or not calls[0].get("id") or not isinstance(calls[0]["args"].get("title"), str)
+        ):
+            messages.append(HumanMessage("Return exactly one search_adzuna call with an unused planned title."))
+            continue
         call = calls[0]
         result = search_adzuna.invoke(call["args"])
         if not remaining or len(new_ids) >= plan["target_count"]:
             return postings
         messages.extend([reply, ToolMessage(json.dumps(result), tool_call_id=call["id"])])
 
-    raise SearchError("Gemini did not select the remaining search titles within the call limit.")
+    raise CollectionError("Gemini could not select the remaining search titles.", postings)

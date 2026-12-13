@@ -211,7 +211,22 @@ thread ID to resume a paused run after reopening the graph.
    assumptions through `ScoutState`. The final fields hold the JSON-ready brief
    and Markdown report.
 
-Run the offline routing and persistence tests from the repository root.
+### Failure recovery
+
+- Adzuna requests get up to two retries for transport failures, timeouts,
+  rate limits, and selected temporary HTTP errors. The client observes short
+  `Retry-After` values and ends the attempt when the requested wait exceeds
+  eight seconds. [HTTP Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#name-retry-after)
+- If collection stops after retrieving postings, the graph keeps those results
+  and writes a partial brief with an explicit run note. A failure before any
+  postings arrive leaves the graph at its saved fetch step. Use **Retry saved
+  step** in the dashboard or resume the CLI thread with no answers.
+- Malformed structured Gemini output gets one more attempt. Failed skill
+  batches leave a coverage note and preserve the demand and salary findings.
+
+Run the offline tests from the repository root. They cover routing, more than
+200 postings, sparse and empty results, malformed output, timeouts, simulated
+rate limits, partial collection, and checkpoint recovery.
 
 ```powershell
 .venv/Scripts/python.exe -m pytest -q backend/tests

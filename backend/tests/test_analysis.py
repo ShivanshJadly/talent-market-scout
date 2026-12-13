@@ -146,4 +146,4 @@ def test_analysis_keeps_demand_if_skills_fail_and_skips_model_for_empty_search(m
     assert empty["stats"]["posting_count"] == 0
     assert empty["stats"]["salary_median"] is None
     assert empty["stats"]["skill_counts"] == {}
-    assert model.invoke.call_count == 1
+    assert model.invoke.call_count == 2

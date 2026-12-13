@@ -15,7 +15,7 @@ from .assessment import assess_request
 from .postings import filter_postings
 from .report import write_brief
 from .routing import MAX_RETRIES, route_request, route_results
-from .search import ApprovedSearch, broaden_search, fetch_postings, plan_search
+from .search import ApprovedSearch, CollectionError, broaden_search, fetch_postings, plan_search
 from .state import ScoutInput, ScoutState, SearchPlan
 
 Node = Callable[[ScoutState], dict[str, object]]
@@ -43,6 +43,7 @@ def intake(state: ScoutInput) -> dict:
         "raw_postings": [],
         "postings": [],
         "retry_count": 0,
+        "collection_interrupted": False,
         "errors": [],
         "assumptions": [],
     }
@@ -71,7 +72,10 @@ def check_volume(state: ScoutState) -> dict:
     count = len(state["postings"])
     insufficient = count < target
     updates: dict[str, object] = {"insufficient_data": insufficient}
-    if insufficient and state["retry_count"] >= MAX_RETRIES:
+    if insufficient and state.get("collection_interrupted"):
+        note = f"Collection stopped early with {count} eligible postings against a target of {target}."
+        updates["assumptions"] = [*state["assumptions"], note]
+    elif insufficient and state["retry_count"] >= MAX_RETRIES:
         note = f"Found {count} eligible postings against a target of {target} after {MAX_RETRIES} retries."
         updates["assumptions"] = [*state["assumptions"], note]
     return updates
@@ -105,7 +109,17 @@ def add_search(
         return {"plan": plan}
 
     def fetch(state: ScoutState) -> dict:
-        return {"raw_postings": state["raw_postings"] + collector(state)}
+        try:
+            return {"raw_postings": state["raw_postings"] + collector(state)}
+        except CollectionError as error:
+            collected = state["raw_postings"] + error.postings
+            if not collected:
+                raise
+            return {
+                "raw_postings": collected,
+                "collection_interrupted": True,
+                "errors": [*state["errors"], str(error)],
+            }
 
     graph.add_node("plan_search", plan_node)
     graph.add_node("fetch", fetch)

@@ -178,6 +178,7 @@ def build_brief(state: ScoutState) -> MarketBrief:
             "target_postings": plan["target_count"],
             "search_retries": state["retry_count"],
             "insufficient_data": state["insufficient_data"],
+            "collection_interrupted": state.get("collection_interrupted", False),
             "assumptions": state["assumptions"],
             "errors": state["errors"],
         }),
