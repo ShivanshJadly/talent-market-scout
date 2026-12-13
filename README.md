@@ -69,12 +69,25 @@ collection. This mode uses `scout-search.sqlite` by default.
 
 The planner sets title variants, the Adzuna market and location, a city radius
 when applicable, a date window, and a collection target. Gemini selects which
-planned title to query through the LangChain `search_adzuna` tool. Each title
-gets up to four pages of 25 postings. Collection stops when enough distinct
-posting IDs are seen or all variants are tried. The target is best effort.
+planned title to query through the LangChain `search_adzuna` tool.
 
-The search preview lists raw posting IDs, titles, and Adzuna links. Full API
-records stay in the local checkpoint, including any overlap between searches.
+The graph cleans display text and description markup, then checks titles against
+the requested role and planned variants. Title aliases outside the plan may be
+missed. Location scope comes from Adzuna's search filters. The graph deduplicates
+by posting ID, source URL, or matching normalized title, employer, location, and
+description. Postings without either valid pay bound count as missing salary.
+The prediction flag stays available separately.
+
+The graph measures the target against retained postings. When the count falls
+short, it allows two broader attempts in the same market. Each retry doubles
+the flexible date window up to 365 days and the flexible city radius up to
+100 km. Limits identified by the planner stay fixed. Adzuna pagination is
+capped at four, six, and eight pages of 25 per title across the three attempts.
+
+The preview shows the raw and retained counts, exclusions, missing-pay count,
+retry notes, and source links. If the target is still unmet, it shows the
+shortfall alongside the available evidence. Raw API records stay in the local
+checkpoint for traceability.
 
 ### Full workflow wiring
 

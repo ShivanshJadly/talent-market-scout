@@ -9,8 +9,9 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from .assessment import assess_request
-from .routing import route_request, route_results
-from .search import fetch_postings, plan_search
+from .postings import filter_postings
+from .routing import MAX_RETRIES, route_request, route_results
+from .search import broaden_search, fetch_postings, plan_search
 from .state import ScoutInput, ScoutState, SearchPlan
 
 Node = Callable[[ScoutState], dict[str, object]]
@@ -63,7 +64,13 @@ def clarify(state: ScoutState) -> dict:
 
 def check_volume(state: ScoutState) -> dict:
     target = state["plan"]["target_count"]
-    return {"insufficient_data": len(state["postings"]) < target}
+    count = len(state["postings"])
+    insufficient = count < target
+    updates: dict[str, object] = {"insufficient_data": insufficient}
+    if insufficient and state["retry_count"] >= MAX_RETRIES:
+        note = f"Found {count} eligible postings against a target of {target} after {MAX_RETRIES} retries."
+        updates["assumptions"] = [*state["assumptions"], note]
+    return updates
 
 
 def add_search(
@@ -85,27 +92,34 @@ def add_search(
     graph.add_edge("plan_search", "fetch")
 
 
-def add_reporting(graph: StateGraph, nodes: ScoutNodes) -> None:
+def add_filtering(
+    graph: StateGraph,
+    filter_node: Node,
+    expand: Callable[[ScoutState], SearchPlan],
+    next_node: str,
+) -> None:
     def broaden(state: ScoutState) -> dict:
-        plan = nodes.broaden(state)
+        plan = expand(state)
+        retry_count = state["retry_count"] + 1
+        note = f"Search retry {retry_count} used a {plan['days_back']}-day window"
+        if plan.get("radius_km") is not None:
+            note += f" and a {plan['radius_km']} km radius"
         # Keep the original evidence target across all search attempts.
         return {
             "plan": {**plan, "target_count": state["plan"]["target_count"]},
-            "retry_count": state["retry_count"] + 1,
+            "retry_count": retry_count,
+            "assumptions": [*state["assumptions"], note + "."],
         }
 
-    graph.add_node("filter_postings", nodes.filter_postings)
+    graph.add_node("filter_postings", filter_node)
     graph.add_node("check_volume", check_volume)
     graph.add_node("broaden", broaden)
-    graph.add_node("analyse", nodes.analyse)
-    graph.add_node("write_brief", nodes.write_brief)
-
     graph.add_edge("fetch", "filter_postings")
     graph.add_edge("filter_postings", "check_volume")
-    graph.add_conditional_edges("check_volume", route_results)
+    graph.add_conditional_edges(
+        "check_volume", route_results, {"broaden": "broaden", "analyse": next_node}
+    )
     graph.add_edge("broaden", "fetch")
-    graph.add_edge("analyse", "write_brief")
-    graph.add_edge("write_brief", END)
 
 
 @contextmanager
@@ -127,11 +141,15 @@ def open_graph(
     ready = END
     if nodes is not None:
         add_search(graph, nodes.plan_search, nodes.fetch)
-        add_reporting(graph, nodes)
+        graph.add_node("analyse", nodes.analyse)
+        graph.add_node("write_brief", nodes.write_brief)
+        add_filtering(graph, nodes.filter_postings, nodes.broaden, "analyse")
+        graph.add_edge("analyse", "write_brief")
+        graph.add_edge("write_brief", END)
         ready = "plan_search"
     elif search:
         add_search(graph, plan_search, fetch_postings)
-        graph.add_edge("fetch", END)
+        add_filtering(graph, filter_postings, broaden_search, END)
         ready = "plan_search"
     graph.add_conditional_edges(
         "assess", route_request, {"clarify": "clarify", "plan_search": ready}

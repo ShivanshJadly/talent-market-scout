@@ -58,16 +58,21 @@ def main() -> int:
         for index, question in enumerate(prompt["questions"], start=1):
             print(f"{index}. {question}")
     elif args.search:
-        postings = result["raw_postings"]
+        postings = result["postings"]
         summary = {
             "plan": result["plan"],
-            "raw_posting_count": len(postings),
+            "raw_posting_count": len(result["raw_postings"]),
+            "retained_posting_count": len(postings),
+            "filter_counts": result["filter_counts"],
+            "search_retries": result["retry_count"],
+            "insufficient_data": result["insufficient_data"],
+            "notes": result["assumptions"],
             "postings": [
-                {"id": job.get("id"), "title": job.get("title"), "url": job.get("redirect_url")}
+                {"id": job["id"], "title": job["title"], "url": job["url"]}
                 for job in postings
             ],
         }
-        print(json.dumps(summary, indent=2, ensure_ascii=False))
+        print(json.dumps(summary, indent=2))
     else:
         print(json.dumps(result["details"], indent=2, ensure_ascii=False))
     return 0

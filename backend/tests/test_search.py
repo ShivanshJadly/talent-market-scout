@@ -15,7 +15,11 @@ def test_live_search_graph_uses_gemini_calls_and_paginates(monkeypatch):
         )
 
     def job(job_id):
-        return {"id": job_id, "redirect_url": f"https://example.com/jobs/{job_id}"}
+        return {
+            "id": job_id,
+            "title": "Data Analyst",
+            "redirect_url": f"https://example.com/jobs/{job_id}",
+        }
 
     client = Mock()
     client.with_structured_output.return_value.invoke.return_value = PlannedSearch(
@@ -56,6 +60,8 @@ def test_live_search_graph_uses_gemini_calls_and_paginates(monkeypatch):
         call("in", "Data Analyst", "Bangalore", 1, 2, days_back=30, radius_km=25),
     ]
     assert [posting["id"] for posting in result["raw_postings"]] == ["a", "b", "b", "b", "c"]
+    assert [posting["id"] for posting in result["postings"]] == ["a", "b", "c"]
+    assert result["retry_count"] == 0
     assert result["raw_postings"][-1]["redirect_url"] == "https://example.com/jobs/c"
     feedback = json.loads(tool_model.invoke.call_args.args[0][-1].content)
     assert feedback["unique_ids"] == 2

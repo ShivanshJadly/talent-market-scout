@@ -28,7 +28,9 @@ Use a local city name as the location for a city search. Choose a city radius
 from 1 to 100 km, defaulting to 25 km. Leave radius null for a region or country.
 Use an empty location for a whole-country search.
 Use the requested date window and target count when provided, within the schema
-bounds. Otherwise use a 30-day window and a target of 50 postings."""
+bounds. Otherwise use a 30-day window and a target of 50 postings.
+Set fixed_days_back or fixed_radius to true when the user gives a date or
+distance limit that must be respected or explicitly forbids widening that filter."""
 
 
 class PlannedSearch(BaseModel):
@@ -38,6 +40,8 @@ class PlannedSearch(BaseModel):
     days_back: int = Field(ge=1, le=365)
     target_count: int = Field(ge=1, le=300)
     radius_km: int | None = Field(ge=1, le=100)
+    fixed_days_back: bool = False
+    fixed_radius: bool = False
 
 
 class SearchError(RuntimeError):
@@ -68,14 +72,29 @@ def plan_search(state: ScoutState) -> SearchPlan:
         "days_back": plan.days_back,
         "target_count": plan.target_count,
         "radius_km": plan.radius_km,
+        "fixed_days_back": plan.fixed_days_back,
+        "fixed_radius": plan.fixed_radius,
     }
+
+
+def broaden_search(state: ScoutState) -> SearchPlan:
+    plan = state["plan"]
+    broader = plan.copy()
+    if not plan.get("fixed_days_back"):
+        broader["days_back"] = min(365, plan["days_back"] * 2)
+    radius = plan.get("radius_km")
+    if radius is not None and not plan.get("fixed_radius"):
+        broader["radius_km"] = min(100, radius * 2)
+    return broader
 
 
 def fetch_postings(state: ScoutState) -> list[dict[str, object]]:
     plan = state["plan"]
     remaining = {title.casefold(): title for title in plan["titles"]}
     postings: list[dict[str, object]] = []
-    seen_ids: set[str] = set()
+    prior_ids = {str(job["id"]) for job in state.get("raw_postings", []) if job.get("id")}
+    new_ids: set[str] = set()
+    page_limit = MAX_PAGES_PER_TITLE + state.get("retry_count", 0) * 2
 
     @tool
     def search_adzuna(title: str) -> dict:
@@ -85,7 +104,7 @@ def fetch_postings(state: ScoutState) -> list[dict[str, object]]:
             return {"error": "Select an unused planned title", "remaining": list(remaining.values())}
 
         count = 0
-        for page in range(1, MAX_PAGES_PER_TITLE + 1):
+        for page in range(1, page_limit + 1):
             try:
                 jobs = search_jobs(
                     plan["country"], planned_title, plan["location"], page, PAGE_SIZE,
@@ -102,15 +121,15 @@ def fetch_postings(state: ScoutState) -> list[dict[str, object]]:
 
             postings.extend(jobs)
             count += len(jobs)
-            # Overlapping title queries must not satisfy the collection target twice.
-            seen_ids.update(str(job["id"]) for job in jobs if job.get("id"))
-            if len(jobs) < PAGE_SIZE or len(seen_ids) >= plan["target_count"]:
+            # Count new IDs so a broader query can get past results already collected.
+            new_ids.update({str(job["id"]) for job in jobs if job.get("id")} - prior_ids)
+            if len(jobs) < PAGE_SIZE or len(new_ids) >= plan["target_count"]:
                 break
 
         return {
             "title": planned_title,
             "retrieved": count,
-            "unique_ids": len(seen_ids),
+            "unique_ids": len(new_ids),
             "remaining": list(remaining.values()),
         }
 
@@ -130,7 +149,7 @@ def fetch_postings(state: ScoutState) -> list[dict[str, object]]:
             raise SearchError("Gemini did not return a valid Adzuna tool call.")
         call = calls[0]
         result = search_adzuna.invoke(call["args"])
-        if not remaining or len(seen_ids) >= plan["target_count"]:
+        if not remaining or len(new_ids) >= plan["target_count"]:
             return postings
         messages.extend([reply, ToolMessage(json.dumps(result), tool_call_id=call["id"])])
 

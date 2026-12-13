@@ -27,6 +27,8 @@ class SearchPlan(TypedDict):
     days_back: int
     target_count: int
     radius_km: NotRequired[int | None]
+    fixed_days_back: NotRequired[bool]
+    fixed_radius: NotRequired[bool]
 
 
 class Posting(TypedDict):
@@ -41,7 +43,14 @@ class Posting(TypedDict):
     salary_max: float | None
     currency: str | None
     pay_period: str | None
-    salary_predicted: bool
+    salary_predicted: bool | None
+
+
+class FilterCounts(TypedDict):
+    unusable: int
+    unrelated: int
+    duplicate: int
+    missing_salary: int
 
 
 class BatchResult(TypedDict):
@@ -66,6 +75,7 @@ class ScoutState(ScoutInput, total=False):
     plan: SearchPlan
     raw_postings: list[dict[str, object]]
     postings: list[Posting]
+    filter_counts: FilterCounts
     retry_count: int
     insufficient_data: bool
     batches: list[BatchResult]
