@@ -62,7 +62,10 @@ def test_market_ratings_explain_sparse_skills_and_wide_pay():
             "skill_counts": {"SQL": 22},
         },
         "plan": {"target_count": 50, "days_back": 30},
-        "postings": [{"salary_min": 40000, "salary_max": None, "salary_predicted": None}],
+        "postings": [
+            {"salary_min": 40000, "salary_max": None, "salary_predicted": None},
+            *[{"salary_min": None, "salary_max": None, "salary_predicted": False}] * 59,
+        ],
         "insufficient_data": False,
         "assumptions": [],
     })

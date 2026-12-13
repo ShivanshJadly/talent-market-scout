@@ -44,15 +44,23 @@ def annual_factor(posting: Posting, bounds: list[float]) -> int | None:
     return next(iter(factors)) if len(factors) == 1 else None
 
 
+def pay_bounds(posting: Posting) -> list[float]:
+    return [
+        bound for bound in (posting["salary_min"], posting["salary_max"])
+        if bound is not None and math.isfinite(bound) and bound > 0
+    ]
+
+
+def disclosure_status_known(posting: Posting) -> bool:
+    return posting["salary_predicted"] is not None or not pay_bounds(posting)
+
+
 def compensation_stats(postings: list[Posting], country: str) -> CompensationStats:
     currency = MARKET_CURRENCY.get(country)
     disclosures = 0
     annual_pay: dict[str, float] = {}
     for posting in postings:
-        bounds = [
-            bound for bound in (posting["salary_min"], posting["salary_max"])
-            if bound is not None and math.isfinite(bound) and bound > 0
-        ]
+        bounds = pay_bounds(posting)
         if not bounds or posting["salary_predicted"] is not False:
             continue
         disclosures += 1

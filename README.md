@@ -141,6 +141,31 @@ Other runs return **Competitive**, flagged as provisional when the target falls
 short. Each outlook includes one reason. Candidate supply and time-to-hire
 require separate evidence.
 
+### Export a market brief
+
+Use `--brief` to generate a validated JSON brief, readable Markdown, and a
+standalone HTML report with expandable evidence links. Open `brief.html` in a
+browser to read the report and download the companion files.
+
+```powershell
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli --brief start "Data Analyst, Bangalore"
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli --brief start "Engineer, Texas"
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli --brief resume THREAD_ID "Civil engineering"
+```
+
+The CLI saves `brief.json`, `brief.md`, and `brief.html` under
+`reports/THREAD_ID/` by default. Set `--output-dir` before the subcommand to
+change the parent folder. The workflow stores its checkpoint in
+`scout-brief.sqlite`. Use the same database to resume or re-export. A completed
+run can be re-exported with `--brief resume THREAD_ID` and no answers.
+
+The brief includes summary, insights, recommendations, outlook, and run notes.
+Every insight includes a confidence tag, supporting count, and posting IDs that
+resolve to the source list. It shows up to five top employers and skills. The
+recommended title comes from intake, the leading skills from the top three
+observed skills, and the salary band from the middle 50% when at least three
+comparable disclosures support it.
+
 ### Full workflow wiring
 
 `open_graph(nodes, database)` opens a SQLite checkpointer and yields the compiled

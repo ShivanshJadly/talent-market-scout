@@ -5,6 +5,15 @@ from ..postings import text_key
 from ..state import DemandStats, Posting
 
 
+def posting_day(value: str, as_of: date) -> date | None:
+    try:
+        timestamp = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    day = timestamp.astimezone(UTC).date() if timestamp.tzinfo else timestamp.date()
+    return day if day <= as_of else None
+
+
 def demand_stats(postings: list[Posting], as_of: date) -> DemandStats:
     dates: list[date] = []
     employers: Counter[str] = Counter()
@@ -17,12 +26,7 @@ def demand_stats(postings: list[Posting], as_of: date) -> DemandStats:
             employer_names.setdefault(key, employer)
             employers[key] += 1
 
-        try:
-            timestamp = datetime.fromisoformat(posting["posted_at"])
-        except ValueError:
-            continue
-        posted = timestamp.astimezone(UTC).date() if timestamp.tzinfo else timestamp.date()
-        if posted <= as_of:
+        if posted := posting_day(posting["posted_at"], as_of):
             dates.append(posted)
             if key and (as_of - posted).days < 30:
                 recent_employers[key] += 1

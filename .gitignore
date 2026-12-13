@@ -8,4 +8,5 @@ __pycache__/
 *.sqlite*
 *.db
 *.log
+/reports/
 Joveo_Talent_Agent_Assessment.pdf

@@ -13,6 +13,7 @@ from .analysis.market import dispatch_batches, merge_analysis, start_analysis
 from .analysis.skills import extract_skills
 from .assessment import assess_request
 from .postings import filter_postings
+from .report import write_brief
 from .routing import MAX_RETRIES, route_request, route_results
 from .search import broaden_search, fetch_postings, plan_search
 from .state import ScoutInput, ScoutState, SearchPlan
@@ -132,6 +133,7 @@ def open_graph(
     *,
     search: bool = False,
     analyse: bool = False,
+    brief: bool = False,
 ) -> Iterator[CompiledStateGraph]:
     """Run intake, live collection and analysis, or a workflow with supplied nodes."""
     graph = StateGraph(ScoutState, input_schema=ScoutInput)
@@ -142,6 +144,7 @@ def open_graph(
     graph.add_edge("intake", "assess")
     graph.add_edge("clarify", "assess")
 
+    include_analysis = analyse or brief
     ready = END
     if nodes is not None:
         add_search(graph, nodes.plan_search, nodes.fetch)
@@ -151,9 +154,9 @@ def open_graph(
         graph.add_edge("analyse", "write_brief")
         graph.add_edge("write_brief", END)
         ready = "plan_search"
-    elif search or analyse:
+    elif search or include_analysis:
         add_search(graph, plan_search, fetch_postings)
-        if analyse:
+        if include_analysis:
             graph.add_node("start_analysis", start_analysis)
             graph.add_node("extract_skills", extract_skills)
             graph.add_node("merge_analysis", merge_analysis)
@@ -163,8 +166,13 @@ def open_graph(
             )
             graph.add_edge("extract_skills", "merge_analysis")
             graph.add_edge("merge_analysis", "rate_market")
-            graph.add_edge("rate_market", END)
-        add_filtering(graph, filter_postings, broaden_search, "start_analysis" if analyse else END)
+            if brief:
+                graph.add_node("write_brief", write_brief)
+                graph.add_edge("rate_market", "write_brief")
+                graph.add_edge("write_brief", END)
+            else:
+                graph.add_edge("rate_market", END)
+        add_filtering(graph, filter_postings, broaden_search, "start_analysis" if include_analysis else END)
         ready = "plan_search"
     graph.add_conditional_edges(
         "assess", route_request, {"clarify": "clarify", "plan_search": ready}
@@ -172,4 +180,4 @@ def open_graph(
 
     with SqliteSaver.from_conn_string(str(database)) as saver:
         compiled = graph.compile(checkpointer=saver)
-        yield compiled.with_config({"max_concurrency": 3}) if analyse else compiled
+        yield compiled.with_config({"max_concurrency": 3}) if include_analysis else compiled

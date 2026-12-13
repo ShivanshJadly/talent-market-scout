@@ -1,4 +1,5 @@
 from ..state import Confidence, ConfidenceEvidence, HiringOutlook, ScoutState
+from .salary import disclosure_status_known
 
 
 def fraction(count: int, total: int) -> float:
@@ -62,11 +63,7 @@ def rate_market(state: ScoutState) -> dict[str, object]:
     target = state["plan"]["target_count"]
     dated = size - stats["unknown_posting_dates"]
     named = sum(stats["employer_counts"].values())
-    unknown_pay_status = sum(
-        posting["salary_predicted"] is None
-        and (posting["salary_min"] is not None or posting["salary_max"] is not None)
-        for posting in state["postings"]
-    )
+    known_pay_status = sum(disclosure_status_known(posting) for posting in state["postings"])
     comparable_pay = stats["salary_sample_count"]
     analyzed = stats["skills_analyzed_count"]
     skill_coverage = fraction(analyzed, size)
@@ -85,8 +82,8 @@ def rate_market(state: ScoutState) -> dict[str, object]:
         rate(f"employer:{employer}", count, employer_coverage, "Postings from this named employer.")
     rate(
         "pay_disclosure",
-        size - unknown_pay_status,
-        fraction(size - unknown_pay_status, size),
+        known_pay_status,
+        fraction(known_pay_status, size),
         "Postings that can be classified for structured pay disclosure.",
     )
     rate(
