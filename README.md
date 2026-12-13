@@ -1,9 +1,9 @@
 # Talent Market Scout
 
 The Python backend includes Gemini and Adzuna clients and a checkpointed LangGraph
-workflow. Domain operations such as request assessment, job search and report
-generation are supplied through `ScoutNodes`. The tests use offline examples
-to exercise the graph before those operations are connected to live providers.
+workflow. Gemini assesses hiring requests and asks targeted questions when the
+role or location needs clarification. The graph accepts search and reporting
+functions through `ScoutNodes`.
 
 ## Setup
 
@@ -35,9 +35,32 @@ Direct dependencies live in `backend/requirements.in`. The pinned versions in
 
 ## Graph and state
 
+`open_graph(database=...)` runs the Gemini intake and returns the parsed hiring
+details when the request is ready to search. Try it with the local Gemini key.
+
+```powershell
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli start "Data Analyst, Bangalore"
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli start "Engineer, Texas"
+```
+
+The second command prints a thread ID and the questions from Gemini. Run
+`resume` with that ID and one quoted answer per question, in order. For example,
+if Gemini asks which discipline to search for, run the following command with
+the printed ID in place of `THREAD_ID`.
+
+```powershell
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli resume THREAD_ID "Civil engineering"
+```
+
+The CLI keeps checkpoints in `scout-intake.sqlite`. If you set `--db`, use
+the same path on both commands. If Gemini fails during assessment, retry with
+`resume THREAD_ID` and omit the answers.
+
 `open_graph(nodes, database)` opens a SQLite checkpointer and yields the compiled
-graph. Use a fresh `thread_id` for each hiring request. Keep the database path
-and thread ID to resume a paused run after reopening the graph.
+graph with search and reporting enabled. Pass `assess_request` as the
+`ScoutNodes.assess` function to use the Gemini assessment in that workflow.
+Use a fresh `thread_id` for each hiring request. Keep the database path and
+thread ID to resume a paused run after reopening the graph.
 
 1. Intake preserves the original request. Assessment returns parsed details and
    a list of questions. An empty list sends the request straight to planning.

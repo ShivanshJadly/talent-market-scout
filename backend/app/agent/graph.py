@@ -8,6 +8,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
+from .assessment import assess_request
 from .routing import route_request, route_results
 from .state import ScoutInput, ScoutState, SearchPlan
 
@@ -64,13 +65,7 @@ def check_volume(state: ScoutState) -> dict:
     return {"insufficient_data": len(state["postings"]) < target}
 
 
-@contextmanager
-def open_graph(
-    nodes: ScoutNodes, database: str | Path = "scout.sqlite"
-) -> Iterator[CompiledStateGraph]:
-    """Keep the SQLite connection open for the lifetime of the compiled graph."""
-    graph = StateGraph(ScoutState, input_schema=ScoutInput)
-
+def add_search_and_reporting(graph: StateGraph, nodes: ScoutNodes) -> None:
     def plan_search(state: ScoutState) -> dict:
         plan = nodes.plan_search(state)
         if plan["target_count"] < 1:
@@ -88,9 +83,6 @@ def open_graph(
             "retry_count": state["retry_count"] + 1,
         }
 
-    graph.add_node("intake", intake)
-    graph.add_node("assess", nodes.assess)
-    graph.add_node("clarify", clarify)
     graph.add_node("plan_search", plan_search)
     graph.add_node("fetch", fetch)
     graph.add_node("filter_postings", nodes.filter_postings)
@@ -99,10 +91,6 @@ def open_graph(
     graph.add_node("analyse", nodes.analyse)
     graph.add_node("write_brief", nodes.write_brief)
 
-    graph.add_edge(START, "intake")
-    graph.add_edge("intake", "assess")
-    graph.add_conditional_edges("assess", route_request)
-    graph.add_edge("clarify", "assess")
     graph.add_edge("plan_search", "fetch")
     graph.add_edge("fetch", "filter_postings")
     graph.add_edge("filter_postings", "check_volume")
@@ -110,6 +98,28 @@ def open_graph(
     graph.add_edge("broaden", "fetch")
     graph.add_edge("analyse", "write_brief")
     graph.add_edge("write_brief", END)
+
+
+@contextmanager
+def open_graph(
+    nodes: ScoutNodes | None = None, database: str | Path = "scout.sqlite"
+) -> Iterator[CompiledStateGraph]:
+    """Run Gemini intake by default, or a full workflow with supplied nodes."""
+    graph = StateGraph(ScoutState, input_schema=ScoutInput)
+    graph.add_node("intake", intake)
+    graph.add_node("assess", nodes.assess if nodes else assess_request)
+    graph.add_node("clarify", clarify)
+    graph.add_edge(START, "intake")
+    graph.add_edge("intake", "assess")
+    graph.add_edge("clarify", "assess")
+
+    ready = END
+    if nodes is not None:
+        add_search_and_reporting(graph, nodes)
+        ready = "plan_search"
+    graph.add_conditional_edges(
+        "assess", route_request, {"clarify": "clarify", "plan_search": ready}
+    )
 
     with SqliteSaver.from_conn_string(str(database)) as saver:
         yield graph.compile(checkpointer=saver)
