@@ -1,0 +1,137 @@
+import json
+from typing import Literal
+
+import httpx
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.tools import tool
+from pydantic import BaseModel, Field
+
+from ..clients import gemini, search_jobs
+from ..config import MissingSetting
+from .assessment import NonBlank
+from .state import ScoutState, SearchPlan
+
+AdzunaCountry = Literal[
+    "gb", "us", "at", "au", "be", "br", "ca", "ch", "de", "es",
+    "fr", "in", "it", "mx", "nl", "nz", "pl", "sg", "za",
+]
+
+PAGE_SIZE = 25
+MAX_PAGES_PER_TITLE = 4
+
+PLAN_PROMPT = """Create an Adzuna job-posting search plan from the hiring data.
+Choose one to four distinct titles for the same occupation, using common local
+synonyms only. Respect an explicit seniority preference when choosing titles.
+Preserve the requested geography. Use an Adzuna country code from the schema.
+Return null for country if the requested market is unsupported or unknown.
+Use a local city name as the location for a city search. Choose a city radius
+from 1 to 100 km, defaulting to 25 km. Leave radius null for a region or country.
+Use an empty location for a whole-country search.
+Use the requested date window and target count when provided, within the schema
+bounds. Otherwise use a 30-day window and a target of 50 postings."""
+
+
+class PlannedSearch(BaseModel):
+    titles: list[NonBlank] = Field(min_length=1, max_length=4)
+    location: str
+    country: AdzunaCountry | None
+    days_back: int = Field(ge=1, le=365)
+    target_count: int = Field(ge=1, le=300)
+    radius_km: int | None = Field(ge=1, le=100)
+
+
+class SearchError(RuntimeError):
+    """A search failure safe to display without credentials or response bodies."""
+
+
+def plan_search(state: ScoutState) -> SearchPlan:
+    context = json.dumps(
+        {
+            "request": state["request"],
+            "details": state["details"],
+            "clarifications": state["clarifications"],
+        },
+        ensure_ascii=False,
+    )
+    model = gemini().with_structured_output(PlannedSearch, method="json_schema")
+    plan = model.invoke([SystemMessage(PLAN_PROMPT), HumanMessage(context)])
+    if plan.country is None:
+        raise SearchError("Adzuna coverage could not be established for that location.")
+    # Keep Gemini's ordering while removing repeated variants.
+    titles: dict[str, str] = {}
+    for title in plan.titles:
+        titles.setdefault(title.casefold(), title)
+    return {
+        "titles": list(titles.values()),
+        "location": plan.location.strip(),
+        "country": plan.country,
+        "days_back": plan.days_back,
+        "target_count": plan.target_count,
+        "radius_km": plan.radius_km,
+    }
+
+
+def fetch_postings(state: ScoutState) -> list[dict[str, object]]:
+    plan = state["plan"]
+    remaining = {title.casefold(): title for title in plan["titles"]}
+    postings: list[dict[str, object]] = []
+    seen_ids: set[str] = set()
+
+    @tool
+    def search_adzuna(title: str) -> dict:
+        """Fetch live Adzuna job postings for one of the planned titles."""
+        planned_title = remaining.pop(title.strip().casefold(), None)
+        if planned_title is None:
+            return {"error": "Select an unused planned title", "remaining": list(remaining.values())}
+
+        count = 0
+        for page in range(1, MAX_PAGES_PER_TITLE + 1):
+            try:
+                jobs = search_jobs(
+                    plan["country"], planned_title, plan["location"], page, PAGE_SIZE,
+                    days_back=plan["days_back"], radius_km=plan.get("radius_km"),
+                )
+            except MissingSetting:
+                raise
+            except httpx.HTTPStatusError as error:
+                raise SearchError(f"Adzuna returned HTTP {error.response.status_code}.") from None
+            except httpx.RequestError as error:
+                raise SearchError(f"Adzuna request failed ({type(error).__name__}).") from None
+            except ValueError:
+                raise SearchError("Adzuna returned an invalid response.") from None
+
+            postings.extend(jobs)
+            count += len(jobs)
+            # Overlapping title queries must not satisfy the collection target twice.
+            seen_ids.update(str(job["id"]) for job in jobs if job.get("id"))
+            if len(jobs) < PAGE_SIZE or len(seen_ids) >= plan["target_count"]:
+                break
+
+        return {
+            "title": planned_title,
+            "retrieved": count,
+            "unique_ids": len(seen_ids),
+            "remaining": list(remaining.values()),
+        }
+
+    model = gemini().bind_tools([search_adzuna], tool_choice=search_adzuna.name)
+    messages = [
+        SystemMessage(
+            "Use search_adzuna to collect job postings. Choose the most relevant unused "
+            "title from the plan or the latest tool result. Copy its spelling exactly. "
+            "Call the tool once per turn. The tool handles pagination and location filters."
+        ),
+        HumanMessage(json.dumps(plan, ensure_ascii=False)),
+    ]
+    for _ in range(len(remaining) + 2):
+        reply = model.invoke(messages)
+        calls = reply.tool_calls
+        if len(calls) != 1 or calls[0]["name"] != search_adzuna.name:
+            raise SearchError("Gemini did not return a valid Adzuna tool call.")
+        call = calls[0]
+        result = search_adzuna.invoke(call["args"])
+        if not remaining or len(seen_ids) >= plan["target_count"]:
+            return postings
+        messages.extend([reply, ToolMessage(json.dumps(result), tool_call_id=call["id"])])
+
+    raise SearchError("Gemini did not select the remaining search titles within the call limit.")

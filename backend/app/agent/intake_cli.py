@@ -1,4 +1,4 @@
-"""Start or resume a Gemini hiring intake from the terminal."""
+"""Start or resume a hiring intake and optionally fetch live Adzuna postings."""
 
 import argparse
 import json
@@ -11,11 +11,13 @@ from pydantic import ValidationError
 
 from ..config import MissingSetting
 from .graph import open_graph
+from .search import SearchError
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", default="scout-intake.sqlite", help="SQLite checkpoint file")
+    parser.add_argument("--db", help="SQLite checkpoint file")
+    parser.add_argument("--search", action="store_true", help="Plan and fetch live job postings")
     subcommands = parser.add_subparsers(dest="action", required=True)
     start = subcommands.add_parser("start")
     start.add_argument("request")
@@ -23,12 +25,13 @@ def main() -> int:
     resume.add_argument("thread_id")
     resume.add_argument("answers", nargs="*")
     args = parser.parse_args()
+    database = args.db or ("scout-search.sqlite" if args.search else "scout-intake.sqlite")
 
     thread_id = uuid4().hex if args.action == "start" else args.thread_id
     config = {"configurable": {"thread_id": thread_id}}
     print(f"Thread ID {thread_id}", flush=True)
     try:
-        with open_graph(database=args.db) as graph:
+        with open_graph(database=database, search=args.search) as graph:
             if args.action == "start":
                 if not args.request.strip():
                     parser.error("Hiring request cannot be blank")
@@ -37,15 +40,15 @@ def main() -> int:
                 snapshot = graph.get_state(config)
                 if snapshot.interrupts:
                     result = graph.invoke(Command(resume=args.answers), config)
-                elif snapshot.next == ("assess",) and not args.answers:
+                elif snapshot.next and not args.answers:
                     result = graph.invoke(None, config)
                 else:
-                    parser.error("No pending clarification or assessment to retry")
-    except MissingSetting as error:
+                    parser.error("No pending clarification or step to retry")
+    except (MissingSetting, SearchError) as error:
         print(error, file=sys.stderr)
         return 1
     except (ModelAPIError, OutputParserException, ValidationError) as error:
-        print(f"Gemini assessment failed ({type(error).__name__}).", file=sys.stderr)
+        print(f"Gemini workflow failed ({type(error).__name__}).", file=sys.stderr)
         return 1
 
     if pending := result.get("__interrupt__"):
@@ -54,6 +57,17 @@ def main() -> int:
             print(error)
         for index, question in enumerate(prompt["questions"], start=1):
             print(f"{index}. {question}")
+    elif args.search:
+        postings = result["raw_postings"]
+        summary = {
+            "plan": result["plan"],
+            "raw_posting_count": len(postings),
+            "postings": [
+                {"id": job.get("id"), "title": job.get("title"), "url": job.get("redirect_url")}
+                for job in postings
+            ],
+        }
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
     else:
         print(json.dumps(result["details"], indent=2, ensure_ascii=False))
     return 0

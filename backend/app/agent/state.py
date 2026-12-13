@@ -1,6 +1,6 @@
 """Checkpoint data uses plain dictionaries so it can round-trip through SQLite."""
 
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 
 class ScoutInput(TypedDict):
@@ -26,6 +26,7 @@ class SearchPlan(TypedDict):
     country: str
     days_back: int
     target_count: int
+    radius_km: NotRequired[int | None]
 
 
 class Posting(TypedDict):

@@ -10,6 +10,7 @@ from langgraph.types import interrupt
 
 from .assessment import assess_request
 from .routing import route_request, route_results
+from .search import fetch_postings, plan_search
 from .state import ScoutInput, ScoutState, SearchPlan
 
 Node = Callable[[ScoutState], dict[str, object]]
@@ -65,16 +66,26 @@ def check_volume(state: ScoutState) -> dict:
     return {"insufficient_data": len(state["postings"]) < target}
 
 
-def add_search_and_reporting(graph: StateGraph, nodes: ScoutNodes) -> None:
-    def plan_search(state: ScoutState) -> dict:
-        plan = nodes.plan_search(state)
+def add_search(
+    graph: StateGraph,
+    planner: Callable[[ScoutState], SearchPlan],
+    collector: Callable[[ScoutState], list[dict[str, object]]],
+) -> None:
+    def plan_node(state: ScoutState) -> dict:
+        plan = planner(state)
         if plan["target_count"] < 1:
             raise ValueError("Search target must be positive")
         return {"plan": plan}
 
     def fetch(state: ScoutState) -> dict:
-        return {"raw_postings": state["raw_postings"] + nodes.fetch(state)}
+        return {"raw_postings": state["raw_postings"] + collector(state)}
 
+    graph.add_node("plan_search", plan_node)
+    graph.add_node("fetch", fetch)
+    graph.add_edge("plan_search", "fetch")
+
+
+def add_reporting(graph: StateGraph, nodes: ScoutNodes) -> None:
     def broaden(state: ScoutState) -> dict:
         plan = nodes.broaden(state)
         # Keep the original evidence target across all search attempts.
@@ -83,15 +94,12 @@ def add_search_and_reporting(graph: StateGraph, nodes: ScoutNodes) -> None:
             "retry_count": state["retry_count"] + 1,
         }
 
-    graph.add_node("plan_search", plan_search)
-    graph.add_node("fetch", fetch)
     graph.add_node("filter_postings", nodes.filter_postings)
     graph.add_node("check_volume", check_volume)
     graph.add_node("broaden", broaden)
     graph.add_node("analyse", nodes.analyse)
     graph.add_node("write_brief", nodes.write_brief)
 
-    graph.add_edge("plan_search", "fetch")
     graph.add_edge("fetch", "filter_postings")
     graph.add_edge("filter_postings", "check_volume")
     graph.add_conditional_edges("check_volume", route_results)
@@ -102,9 +110,12 @@ def add_search_and_reporting(graph: StateGraph, nodes: ScoutNodes) -> None:
 
 @contextmanager
 def open_graph(
-    nodes: ScoutNodes | None = None, database: str | Path = "scout.sqlite"
+    nodes: ScoutNodes | None = None,
+    database: str | Path = "scout.sqlite",
+    *,
+    search: bool = False,
 ) -> Iterator[CompiledStateGraph]:
-    """Run Gemini intake by default, or a full workflow with supplied nodes."""
+    """Run intake, live collection, or the full workflow with supplied nodes."""
     graph = StateGraph(ScoutState, input_schema=ScoutInput)
     graph.add_node("intake", intake)
     graph.add_node("assess", nodes.assess if nodes else assess_request)
@@ -115,7 +126,12 @@ def open_graph(
 
     ready = END
     if nodes is not None:
-        add_search_and_reporting(graph, nodes)
+        add_search(graph, nodes.plan_search, nodes.fetch)
+        add_reporting(graph, nodes)
+        ready = "plan_search"
+    elif search:
+        add_search(graph, plan_search, fetch_postings)
+        graph.add_edge("fetch", END)
         ready = "plan_search"
     graph.add_conditional_edges(
         "assess", route_request, {"clarify": "clarify", "plan_search": ready}

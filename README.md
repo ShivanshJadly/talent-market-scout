@@ -56,6 +56,28 @@ The CLI keeps checkpoints in `scout-intake.sqlite`. If you set `--db`, use
 the same path on both commands. If Gemini fails during assessment, retry with
 `resume THREAD_ID` and omit the answers.
 
+### Live job collection
+
+Add `--search` before `start` or `resume` to run through planning and Adzuna
+collection. This mode uses `scout-search.sqlite` by default.
+
+```powershell
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli --search start "Data Analyst, Bangalore"
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli --search start "Engineer, Texas"
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli --search resume THREAD_ID "Civil engineering"
+```
+
+The planner sets title variants, the Adzuna market and location, a city radius
+when applicable, a date window, and a collection target. Gemini selects which
+planned title to query through the LangChain `search_adzuna` tool. Each title
+gets up to four pages of 25 postings. Collection stops when enough distinct
+posting IDs are seen or all variants are tried. The target is best effort.
+
+The search preview lists raw posting IDs, titles, and Adzuna links. Full API
+records stay in the local checkpoint, including any overlap between searches.
+
+### Full workflow wiring
+
 `open_graph(nodes, database)` opens a SQLite checkpointer and yields the compiled
 graph with search and reporting enabled. Pass `assess_request` as the
 `ScoutNodes.assess` function to use the Gemini assessment in that workflow.
