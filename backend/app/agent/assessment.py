@@ -49,7 +49,10 @@ def assess_request(state: ScoutState) -> dict[str, object]:
     assessment = invoke_structured(
         model, RequestAssessment, [SystemMessage(ASSESSMENT_PROMPT), HumanMessage(request)]
     )
+    details = assessment.model_dump(exclude={"questions"}, exclude_none=True)
+    if not assessment.questions and (currency := state.get("preferred_currency")):
+        details.setdefault("currency", currency)
     return {
-        "details": assessment.model_dump(exclude={"questions"}, exclude_none=True),
+        "details": details,
         "questions": assessment.questions,
     }

@@ -4,11 +4,12 @@ from unittest.mock import Mock, call
 
 import httpx
 import pytest
+from langchain_core.exceptions import ModelAuthenticationError, OutputParserException
 from langchain_core.messages import AIMessage
 
 from backend.app import clients
 from backend.app.agent.analysis.skills import PostingSkills, SkillExtraction
-from backend.app.agent.assessment import assess_request
+from backend.app.agent.assessment import RequestAssessment, assess_request
 from backend.app.agent.graph import open_graph
 
 
@@ -84,6 +85,36 @@ def test_assessment_retries_malformed_response_once(monkeypatch):
     first, retry = [item.args[0] for item in model.invoke.call_args_list]
     assert retry[:-1] == first
     assert len(retry) == 3
+
+
+def test_fallback_uses_same_schema_after_malformed_primary_output(monkeypatch):
+    primary = Mock()
+    primary.invoke.side_effect = OutputParserException("invalid")
+    replacement = Mock()
+    replacement.with_structured_output.return_value.invoke.return_value = {
+        "role": "Data Analyst", "location": "Bangalore", "questions": [],
+    }
+    factory = Mock(return_value=replacement)
+    monkeypatch.setenv("GEMINI_MODEL", "primary-model")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "alternate-model")
+    monkeypatch.setattr(clients, "gemini", factory)
+
+    result = clients.invoke_structured(primary, RequestAssessment, [])
+    assert result.role == "Data Analyst"
+    assert primary.invoke.call_count == 2
+    factory.assert_called_once_with("alternate-model")
+    replacement.with_structured_output.assert_called_once_with(RequestAssessment, method="json_schema")
+
+
+def test_fallback_skips_authentication_errors(monkeypatch):
+    primary = Mock()
+    primary.invoke.side_effect = ModelAuthenticationError("invalid key")
+    factory = Mock()
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "alternate-model")
+    monkeypatch.setattr(clients, "gemini", factory)
+    with pytest.raises(ModelAuthenticationError):
+        clients.invoke_structured(primary, RequestAssessment, [])
+    factory.assert_not_called()
 
 
 def test_later_page_failure_keeps_earlier_postings_in_the_brief(monkeypatch):

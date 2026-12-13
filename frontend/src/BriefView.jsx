@@ -4,6 +4,7 @@ import {
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { downloadUrl } from "./api.js";
+import { WorkflowPanel } from "./RunWorkspace.jsx";
 
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 
@@ -196,6 +197,7 @@ export default function BriefView({ run }) {
           <Recommendations brief={brief} />
         </div>
       )}
+      <WorkflowPanel stage={run.stage} status={run.status} />
     </section>
   );
 }

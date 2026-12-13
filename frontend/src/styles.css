@@ -59,6 +59,10 @@ textarea { resize: vertical; min-height: 5.75rem; }
 .checkbox-row { display: flex; align-items: center; gap: .55rem; margin-block: .85rem 1.15rem; font-weight: 520; }
 .checkbox-row span { display: flex; gap: .28rem; align-items: center; }
 .checkbox-row input { width: 1rem; height: 1rem; accent-color: var(--forest); }
+.request-defaults { margin-block: .85rem 1rem; }
+.request-defaults summary, .graph-details summary { font-size: .84rem; font-weight: 620; color: var(--accent); }
+.request-defaults small { color: var(--muted); font-size: .74rem; }
+.preference-status { color: var(--accent); margin-top: .3rem; font-size: .78rem; }
 .primary-button, .secondary-button {
   display: inline-flex; gap: .52rem; align-items: center; justify-content: center;
   border: 1px solid transparent; border-radius: .57rem; padding: .63rem .88rem; font-size: .85rem; font-weight: 630;
@@ -93,6 +97,17 @@ textarea { resize: vertical; min-height: 5.75rem; }
 .current-step .step-icon { background: var(--forest); color: #eef5d8; }
 .steps strong { display: block; font-size: .83rem; font-weight: 640; line-height: 1.25; padding-top: .11rem; }
 .steps small { color: var(--muted); font-size: .75rem; display: block; margin-top: .25rem; line-height: 1.4; }
+.graph-details { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .65rem; }
+.graph-flow { display: grid; gap: .75rem; margin-top: .65rem; }
+.graph-lane { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .4rem .65rem; align-items: start; }
+.graph-lane > strong { font-size: .78rem; padding-top: .4rem; }
+.graph-lane ol { list-style: none; margin: 0; padding: 0; display: flex; gap: .35rem; flex-wrap: wrap; }
+.graph-link { display: flex; align-items: center; gap: .3rem; }
+.graph-link > svg { color: var(--muted); }
+.graph-node { display: flex; flex-direction: column; padding: .26rem .5rem; border: 1px solid var(--line); border-radius: .35rem; font-size: .75rem; }
+.graph-node small { font-size: .67rem; color: var(--muted); }
+.graph-node.selected { background: var(--forest); border-color: var(--forest); color: white; }
+.graph-node.selected small { color: #d9e8d9; }
 .run-status { display: inline-flex; align-items: center; gap: .5rem; font-size: .82rem; color: var(--accent); font-weight: 620; }
 .run-status.failed { color: #8b3f31; }
 .run-panel h2 { font-size: clamp(1.55rem, 3vw, 2rem); font-weight: 660; letter-spacing: -.045em; margin: .35rem 0 .55rem; }
@@ -205,6 +220,7 @@ textarea { resize: vertical; min-height: 5.75rem; }
   .metric-panel div { padding-inline: .6rem; }
   .metric-panel span, .metric-panel small { font-size: .69rem; }
   .source-list li { flex-wrap: wrap; }
+  .graph-lane { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

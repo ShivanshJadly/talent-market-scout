@@ -7,6 +7,7 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 class ScoutInput(TypedDict):
     request: str
     review_plan: NotRequired[bool]
+    preferred_currency: NotRequired[str | None]
 
 
 class HiringDetails(TypedDict, total=False):

@@ -1,10 +1,14 @@
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from os import getenv
 from time import sleep
 from typing import TypeVar
 
 import httpx
-from langchain_core.exceptions import OutputParserException
+from langchain_core.exceptions import (
+    ModelAPIError, ModelConnectionError, ModelNotFoundError, ModelRateLimitError,
+    ModelTimeoutError, OutputParserException,
+)
 from langchain_core.messages import HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, ValidationError
@@ -15,12 +19,16 @@ Schema = TypeVar("Schema", bound=BaseModel)
 ADZUNA_RETRIES = 2
 MAX_RETRY_WAIT = 8
 RETRYABLE_HTTP = {408, 429, 500, 502, 503, 504}
+FALLBACK_ERRORS = (
+    OutputParserException, ValidationError, ModelAPIError, ModelConnectionError,
+    ModelNotFoundError, ModelRateLimitError, ModelTimeoutError,
+)
 
 
-def gemini() -> ChatGoogleGenerativeAI:
+def gemini(model: str | None = None) -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
         api_key=required("GEMINI_API_KEY"),
-        model=required("GEMINI_MODEL"),
+        model=model or required("GEMINI_MODEL"),
         temperature=0,
         timeout=30,
         max_retries=1,
@@ -28,12 +36,19 @@ def gemini() -> ChatGoogleGenerativeAI:
 
 
 def invoke_structured(model, schema: type[Schema], messages: list) -> Schema:
-    """Retry a malformed answer once against the same schema and evidence."""
+    """Retry malformed output, then try the configured alternative when available."""
     try:
-        return schema.model_validate(model.invoke(messages))
-    except (OutputParserException, ValidationError):
-        correction = HumanMessage("Return a complete response matching the required schema.")
-        return schema.model_validate(model.invoke([*messages, correction]))
+        try:
+            return schema.model_validate(model.invoke(messages))
+        except (OutputParserException, ValidationError):
+            correction = HumanMessage("Return a complete response matching the required schema.")
+            return schema.model_validate(model.invoke([*messages, correction]))
+    except FALLBACK_ERRORS:
+        alternate = getenv("GEMINI_FALLBACK_MODEL", "").strip()
+        if not alternate or alternate == getenv("GEMINI_MODEL", "").strip():
+            raise
+        fallback = gemini(alternate).with_structured_output(schema, method="json_schema")
+        return schema.model_validate(fallback.invoke(messages))
 
 
 def retry_delay(header: str | None, backoff: float) -> float:

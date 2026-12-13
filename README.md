@@ -23,10 +23,30 @@ window, and evidence target. Results include confidence, pay, employers,
 skills, source filters, and JSON and Markdown downloads.
 Edited date and radius limits stay fixed during collection retries.
 
+**Search preferences** saves the preferred currency and plan-review choice in
+the SQLite-backed LangGraph Store for this browser. A new request can override
+either default. The currency preference is recorded when it differs from the
+market currency used to report salaries. **Graph execution** shows the current
+LangGraph node, optional pauses, the search retry loop, and the parallel skill
+batches.
+
 The local server stores checkpoints in `scout-web.sqlite`. The run URL restores
 the same thread after a refresh. For frontend development, keep FastAPI on port
 8000 and run `npm --prefix frontend run dev` in a second terminal. Vite proxies
 the API to FastAPI.
+
+## Render demo
+
+The [Render Blueprint](render.yaml) builds and serves React and FastAPI in one
+container. Import the repository as a Blueprint and provide the Gemini and
+Adzuna keys plus a strong `SCOUT_ACCESS_PASSWORD` in Render's environment
+settings. The reviewer signs in as `scout` with that password. The public
+`/healthz` endpoint reports service readiness. See [Render Blueprint setup](https://render.com/docs/infrastructure-as-code).
+
+The Blueprint uses Render's free web service for demos. Render can recycle its
+local SQLite files on restarts, redeploys, and idle shutdowns. For persistence
+on a service with a mounted volume, set `SCOUT_DB_PATH` to a writable SQLite
+file there and run one replica and one worker. See [Render free service limits](https://render.com/docs/free#free-web-services).
 
 ## Setup
 
@@ -223,6 +243,9 @@ thread ID to resume a paused run after reopening the graph.
   step** in the dashboard or resume the CLI thread with no answers.
 - Malformed structured Gemini output gets one more attempt. Failed skill
   batches leave a coverage note and preserve the demand and salary findings.
+  Set `GEMINI_FALLBACK_MODEL` to a second Gemini model available to the same
+  API key to enable one fallback attempt after invalid structured output or
+  a recoverable model error.
 
 Run the offline tests from the repository root. They cover routing, more than
 200 postings, sparse and empty results, malformed output, timeouts, simulated

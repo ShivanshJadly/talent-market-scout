@@ -132,6 +132,7 @@ def test_analysis_fans_out_and_merges_more_than_200_postings(monkeypatch):
 
 
 def test_analysis_keeps_demand_if_skills_fail_and_skips_model_for_empty_search(monkeypatch):
+    monkeypatch.delenv("GEMINI_FALLBACK_MODEL", raising=False)
     client = Mock()
     model = client.with_structured_output.return_value
     model.invoke.side_effect = OutputParserException("Invalid structured output")

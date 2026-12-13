@@ -1,6 +1,6 @@
 import { ArrowUpRight, CompassRose, Plus, WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { loadRun, resumeRun, retryRun, startRun } from "./api.js";
+import { loadPreferences, loadRun, resumeRun, retryRun, savePreferences, startRun } from "./api.js";
 import BriefView from "./BriefView.jsx";
 import RequestForm from "./RequestForm.jsx";
 import RunWorkspace from "./RunWorkspace.jsx";
@@ -20,6 +20,18 @@ export default function App() {
   const [connectionError, setConnectionError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [draftVersion, setDraftVersion] = useState(0);
+  const [preferences, setPreferences] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadPreferences(controller.signal).then(setPreferences).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  async function remember(payload) {
+    const saved = await savePreferences(payload);
+    setPreferences(saved);
+  }
 
   useEffect(() => {
     if (!runId) return;
@@ -110,6 +122,8 @@ export default function App() {
             locked={locked}
             submitting={submitting}
             savedRequest={current?.request}
+            preferences={preferences}
+            onSavePreferences={remember}
             onSubmit={(payload) => submit(() => startRun(payload))}
           />
           {current?.status === "complete" ? <BriefView run={current} /> : (

@@ -5,19 +5,39 @@ const EXAMPLES = [
   { role: "Data Analyst", location: "Bangalore", label: "Data Analyst · Bangalore" },
   { role: "Engineer", location: "Texas", label: "Engineer · Texas" },
 ];
+const CURRENCIES = ["AUD", "BRL", "CAD", "CHF", "EUR", "GBP", "INR", "MXN", "NZD", "PLN", "SGD", "USD", "ZAR"];
 
-export default function RequestForm({ locked, submitting, savedRequest, onSubmit }) {
+export default function RequestForm({ locked, submitting, savedRequest, preferences, onSavePreferences, onSubmit }) {
   const [role, setRole] = useState("");
   const [location, setLocation] = useState("");
   const [details, setDetails] = useState("");
-  const [review, setReview] = useState(false);
+  const [review, setReview] = useState(null);
+  const [currency, setCurrency] = useState(null);
+  const [savedStatus, setSavedStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+  const selectedCurrency = currency ?? preferences?.currency ?? "";
+  const shouldReview = review ?? preferences?.review_plan ?? false;
+  const defaults = { currency: selectedCurrency || null, review_plan: shouldReview };
+
+  async function saveDefaults() {
+    setSaving(true);
+    setSavedStatus("");
+    try {
+      await onSavePreferences(defaults);
+      setSavedStatus("Defaults saved for this browser.");
+    } catch (error) {
+      setSavedStatus(error.message);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function submit(event) {
     event.preventDefault();
     if (!role.trim() || !location.trim()) return;
     onSubmit({
       request: [`${role.trim()}, ${location.trim()}`, details.trim()].filter(Boolean).join(". "),
-      review_plan: review,
+      ...defaults,
     });
   }
 
@@ -42,10 +62,29 @@ export default function RequestForm({ locked, submitting, savedRequest, onSubmit
           </div>
           <label htmlFor="details">Hiring details <span className="optional">Optional</span></label>
           <textarea id="details" rows={3} maxLength={1900} value={details} onChange={(event) => setDetails(event.target.value)} placeholder="Seniority, work mode, or currency" />
-          <label className="checkbox-row">
-            <input type="checkbox" checked={review} onChange={(event) => setReview(event.target.checked)} />
-            <span>Review the search plan first</span>
-          </label>
+          <details className="request-defaults">
+            <summary>Search preferences</summary>
+            <label htmlFor="currency">Preferred currency</label>
+            <select id="currency" value={selectedCurrency} onChange={(event) => {
+              setCurrency(event.target.value);
+              setSavedStatus("");
+            }} aria-describedby="currency-help">
+              <option value="">Market currency</option>
+              {[...new Set([...CURRENCIES, selectedCurrency].filter(Boolean))].map((value) => <option key={value}>{value}</option>)}
+            </select>
+            <small id="currency-help">Salary figures use the market’s currency.</small>
+            <label className="checkbox-row">
+              <input type="checkbox" checked={shouldReview} onChange={(event) => {
+                setReview(event.target.checked);
+                setSavedStatus("");
+              }} />
+              <span>Review the search plan first</span>
+            </label>
+            <button type="button" className="secondary-button" disabled={saving} onClick={saveDefaults}>
+              {saving ? "Saving…" : "Save defaults"}
+            </button>
+            {savedStatus && <p className="preference-status" role="status">{savedStatus}</p>}
+          </details>
           <button className="primary-button request-submit" type="submit" disabled={!role.trim() || !location.trim()}>
             {submitting ? "Starting run…" : "Run market scout"} <ArrowRight size={17} aria-hidden="true" />
           </button>

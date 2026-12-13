@@ -1,6 +1,7 @@
 import time
 from unittest.mock import Mock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.agent.analysis.skills import PostingSkills, SkillExtraction
@@ -116,3 +117,52 @@ def test_web_retry_resumes_failed_fetch_after_server_restart(monkeypatch, tmp_pa
     assess.assert_called_once()
     planner.assert_called_once()
     assert fetch.call_count == 2
+
+
+def test_preferences_persist_by_browser_and_feed_a_new_run(monkeypatch, tmp_path):
+    model = Mock()
+    model.with_structured_output.return_value.invoke.return_value = {
+        "role": "Data Analyst", "location": "London", "questions": [],
+    }
+    monkeypatch.setattr("backend.app.agent.assessment.gemini", lambda: model)
+    monkeypatch.setattr("backend.app.agent.graph.plan_search", lambda state: {
+        "titles": ["Data Analyst"], "location": "London", "country": "gb",
+        "days_back": 30, "target_count": 1, "radius_km": None,
+    })
+    path = tmp_path / "preferences.sqlite"
+    with TestClient(create_app(path)) as client:
+        response = client.put("/api/preferences", json={"currency": "usd", "review_plan": True})
+        assert response.status_code == 200
+        assert response.json() == {"currency": "USD", "review_plan": True}
+        assert "HttpOnly" in response.headers["set-cookie"]
+        cookies = client.cookies
+    with TestClient(create_app(path), cookies=cookies) as client:
+        assert client.get("/api/preferences").json()["currency"] == "USD"
+        run_id = client.post("/api/runs", json={"request": "Data Analyst, London"}).json()["id"]
+        paused = wait_for(client, run_id, "waiting")
+        assert paused["stage"] == "review_search_plan"
+        assert paused["details"]["currency"] == "USD"
+        override = client.post("/api/runs", json={
+            "request": "Data Analyst, London", "currency": "GBP", "review_plan": True,
+        }).json()["id"]
+        assert wait_for(client, override, "waiting")["details"]["currency"] == "GBP"
+
+    with TestClient(create_app(path)) as other:
+        assert other.get("/api/preferences").json() == {"currency": None, "review_plan": False}
+
+
+def test_hosted_app_requires_configured_access_and_keeps_health_public(monkeypatch, tmp_path):
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.delenv("SCOUT_ACCESS_PASSWORD", raising=False)
+    path = tmp_path / "hosted.sqlite"
+    with pytest.raises(RuntimeError, match="SCOUT_ACCESS_PASSWORD"):
+        create_app(path)
+
+    monkeypatch.setenv("SCOUT_ACCESS_PASSWORD", "fixture-password")
+    with TestClient(create_app(path), base_url="https://scout.example") as client:
+        assert client.get("/healthz").status_code == 200
+        assert client.get("/api/preferences").status_code == 401
+        assert client.post("/api/runs", json={"request": "Engineer, Texas"}).status_code == 401
+        saved = client.put("/api/preferences", auth=("scout", "fixture-password"), json={"currency": "GBP"})
+        assert saved.status_code == 200
+        assert "Secure" in saved.headers["set-cookie"]

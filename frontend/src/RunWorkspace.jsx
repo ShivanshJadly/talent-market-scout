@@ -27,11 +27,25 @@ const STAGES = {
 };
 const SEARCH_STAGES = new Set(["fetch", "filter_postings", "check_volume", "broaden"]);
 const BRIEF_STAGES = new Set(["start_analysis", "extract_skills", "merge_analysis", "rate_market", "write_brief"]);
+const FLOW = [
+  { title: "Request", nodes: [
+    ["intake", "Intake"], ["assess", "Assess"], ["clarify", "Clarify", "returns to Assess"],
+    ["plan_search", "Plan"], ["review_search_plan", "Approve plan", "optional"],
+  ] },
+  { title: "Collection", nodes: [
+    ["fetch", "Fetch"], ["filter_postings", "Filter"], ["check_volume", "Check target"],
+    ["broaden", "Widen search", "loops to Fetch"],
+  ] },
+  { title: "Brief", nodes: [
+    ["start_analysis", "Prepare"], ["extract_skills", "Extract skills", "parallel batches"],
+    ["merge_analysis", "Merge"], ["rate_market", "Rate evidence"], ["write_brief", "Write brief"],
+  ] },
+];
 const MARKETS = ["gb", "us", "at", "au", "be", "br", "ca", "ch", "de", "es", "fr", "in", "it", "mx", "nl", "nz", "pl", "sg", "za"];
 const regionNames = new Intl.DisplayNames("en", { type: "region" });
 
-function Steps({ stage }) {
-  const current = BRIEF_STAGES.has(stage) ? 2 : SEARCH_STAGES.has(stage) ? 1 : stage ? 0 : -1;
+function Steps({ stage, complete }) {
+  const current = complete ? 3 : BRIEF_STAGES.has(stage) ? 2 : SEARCH_STAGES.has(stage) ? 1 : stage ? 0 : -1;
   return (
     <ol className="steps" aria-label="Run workflow">
       {STEPS.map(({ title, note, icon: Icon }, index) => (
@@ -41,6 +55,37 @@ function Steps({ stage }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+export function WorkflowPanel({ stage, status }) {
+  const complete = status === "complete";
+  return (
+    <div className="panel workflow-panel">
+      <h3>Scout workflow</h3>
+      <Steps stage={stage} complete={complete} />
+      <details className="graph-details" open={Boolean(stage) && !complete}>
+        <summary>Graph execution</summary>
+        <div className="graph-flow">
+          {FLOW.map(({ title, nodes }) => <div className="graph-lane" key={title}>
+            <strong>{title}</strong>
+            <ol aria-label={`${title} graph nodes`}>
+              {nodes.map(([key, label, condition]) => {
+                const current = key === stage && !complete;
+                return <li key={key} className="graph-link" aria-current={current ? "step" : undefined}>
+                  {key !== nodes[0][0] && <ArrowRight size={12} aria-hidden="true" />}
+                  <div className={`graph-node ${current ? "selected" : ""}`}>
+                    <span>{label}</span>
+                    {current ? <small>{status === "waiting" ? "Waiting" : status === "failed" ? "Stopped" : "Active"}</small> :
+                      condition && <small>{condition}</small>}
+                  </div>
+                </li>;
+              })}
+            </ol>
+          </div>)}
+        </div>
+      </details>
+    </div>
   );
 }
 
@@ -165,10 +210,7 @@ export default function RunWorkspace({ run, sending, onResume, onRetry }) {
           )}
         </div>
       )}
-      <div className="panel workflow-panel">
-        <h3>Scout workflow</h3>
-        <Steps stage={run?.stage} />
-      </div>
+      <WorkflowPanel stage={run?.stage} status={run?.status} />
     </section>
   );
 }

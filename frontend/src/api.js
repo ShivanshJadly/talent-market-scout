@@ -1,5 +1,5 @@
 async function request(path, options) {
-  const response = await fetch(`/api/runs${path}`, options);
+  const response = await fetch(`/api${path}`, options);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof data.detail === "string"
@@ -10,16 +10,18 @@ async function request(path, options) {
   return data;
 }
 
-function post(path, body) {
+function send(path, method, body) {
   return request(path, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
-export const startRun = (payload) => post("", payload);
-export const loadRun = (id, signal) => request(`/${id}`, { signal });
-export const resumeRun = (id, payload) => post(`/${id}/resume`, payload);
-export const retryRun = (id) => post(`/${id}/retry`);
+export const startRun = (payload) => send("/runs", "POST", payload);
+export const loadRun = (id, signal) => request(`/runs/${id}`, { signal });
+export const resumeRun = (id, payload) => send(`/runs/${id}/resume`, "POST", payload);
+export const retryRun = (id) => send(`/runs/${id}/retry`, "POST");
+export const loadPreferences = (signal) => request("/preferences", { signal });
+export const savePreferences = (payload) => send("/preferences", "PUT", payload);
 export const downloadUrl = (id, extension) => `/api/runs/${id}/brief/${extension}`;
