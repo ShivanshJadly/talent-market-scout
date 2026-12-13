@@ -1,0 +1,76 @@
+"""Checkpoint data uses plain dictionaries so it can round-trip through SQLite."""
+
+from typing import Literal, TypedDict
+
+
+class ScoutInput(TypedDict):
+    request: str
+
+
+class HiringDetails(TypedDict, total=False):
+    role: str
+    location: str
+    seniority: str
+    work_mode: str
+    currency: str
+
+
+class Clarification(TypedDict):
+    question: str
+    answer: str
+
+
+class SearchPlan(TypedDict):
+    titles: list[str]
+    location: str
+    country: str
+    days_back: int
+    target_count: int
+
+
+class Posting(TypedDict):
+    id: str
+    title: str
+    description: str
+    employer: str
+    location: str
+    url: str
+    posted_at: str
+    salary_min: float | None
+    salary_max: float | None
+    currency: str | None
+    pay_period: str | None
+    salary_predicted: bool
+
+
+class BatchResult(TypedDict):
+    skills_by_posting: dict[str, list[str]]
+    posting_ids: list[str]
+
+
+class MarketStats(TypedDict):
+    posting_count: int
+    employer_counts: dict[str, int]
+    skill_counts: dict[str, int]
+    pay_disclosure_rate: float
+    salary_median: float | None
+    salary_p25: float | None
+    salary_p75: float | None
+
+
+class ScoutState(ScoutInput, total=False):
+    details: HiringDetails
+    questions: list[str]
+    clarifications: list[Clarification]
+    plan: SearchPlan
+    raw_postings: list[dict[str, object]]
+    postings: list[Posting]
+    retry_count: int
+    insufficient_data: bool
+    batches: list[BatchResult]
+    stats: MarketStats
+    confidence: dict[str, Literal["High", "Medium", "Low"]]
+    brief: dict[str, object]
+    markdown: str
+    errors: list[str]
+    assumptions: list[str]
