@@ -8,6 +8,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
+from .analysis.market import dispatch_batches, merge_analysis, start_analysis
+from .analysis.skills import extract_skills
 from .assessment import assess_request
 from .postings import filter_postings
 from .routing import MAX_RETRIES, route_request, route_results
@@ -128,8 +130,9 @@ def open_graph(
     database: str | Path = "scout.sqlite",
     *,
     search: bool = False,
+    analyse: bool = False,
 ) -> Iterator[CompiledStateGraph]:
-    """Run intake, live collection, or the full workflow with supplied nodes."""
+    """Run intake, live collection and analysis, or a workflow with supplied nodes."""
     graph = StateGraph(ScoutState, input_schema=ScoutInput)
     graph.add_node("intake", intake)
     graph.add_node("assess", nodes.assess if nodes else assess_request)
@@ -147,13 +150,23 @@ def open_graph(
         graph.add_edge("analyse", "write_brief")
         graph.add_edge("write_brief", END)
         ready = "plan_search"
-    elif search:
+    elif search or analyse:
         add_search(graph, plan_search, fetch_postings)
-        add_filtering(graph, filter_postings, broaden_search, END)
+        if analyse:
+            graph.add_node("start_analysis", start_analysis)
+            graph.add_node("extract_skills", extract_skills)
+            graph.add_node("merge_analysis", merge_analysis)
+            graph.add_conditional_edges(
+                "start_analysis", dispatch_batches, ["extract_skills", "merge_analysis"]
+            )
+            graph.add_edge("extract_skills", "merge_analysis")
+            graph.add_edge("merge_analysis", END)
+        add_filtering(graph, filter_postings, broaden_search, "start_analysis" if analyse else END)
         ready = "plan_search"
     graph.add_conditional_edges(
         "assess", route_request, {"clarify": "clarify", "plan_search": ready}
     )
 
     with SqliteSaver.from_conn_string(str(database)) as saver:
-        yield graph.compile(checkpointer=saver)
+        compiled = graph.compile(checkpointer=saver)
+        yield compiled.with_config({"max_concurrency": 3}) if analyse else compiled

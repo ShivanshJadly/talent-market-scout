@@ -1,6 +1,7 @@
 """Checkpoint data uses plain dictionaries so it can round-trip through SQLite."""
 
-from typing import Literal, NotRequired, TypedDict
+from operator import add
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 
 class ScoutInput(TypedDict):
@@ -56,16 +57,40 @@ class FilterCounts(TypedDict):
 class BatchResult(TypedDict):
     skills_by_posting: dict[str, list[str]]
     posting_ids: list[str]
+    error: NotRequired[str]
 
 
-class MarketStats(TypedDict):
+class DemandStats(TypedDict):
     posting_count: int
     employer_counts: dict[str, int]
-    skill_counts: dict[str, int]
+    posted_last_7_days: int
+    posted_last_30_days: int
+    unknown_posting_dates: int
+    oldest_posted_at: str | None
+    newest_posted_at: str | None
+
+
+class CompensationStats(TypedDict):
+    disclosed_pay_count: int
     pay_disclosure_rate: float
+    salary_sample_count: int
+    salary_currency: str | None
+    salary_period: Literal["annual"]
     salary_median: float | None
     salary_p25: float | None
     salary_p75: float | None
+    annual_pay_by_posting: dict[str, float]
+
+
+class SkillStats(TypedDict):
+    skill_counts: dict[str, int]
+    skill_percentages: dict[str, float]
+    skill_posting_ids: dict[str, list[str]]
+    skills_analyzed_count: int
+
+
+class MarketStats(DemandStats, CompensationStats, SkillStats):
+    pass
 
 
 class ScoutState(ScoutInput, total=False):
@@ -78,7 +103,8 @@ class ScoutState(ScoutInput, total=False):
     filter_counts: FilterCounts
     retry_count: int
     insufficient_data: bool
-    batches: list[BatchResult]
+    analysis_date: str
+    batches: Annotated[list[BatchResult], add]
     stats: MarketStats
     confidence: dict[str, Literal["High", "Medium", "Low"]]
     brief: dict[str, object]

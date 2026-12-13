@@ -89,6 +89,36 @@ retry notes, and source links. If the target is still unmet, it shows the
 shortfall alongside the available evidence. Raw API records stay in the local
 checkpoint for traceability.
 
+### Market analysis
+
+Use `--analyse` to continue from live search into demand, compensation, and
+skills analysis. This mode uses `scout-analysis.sqlite` by default. Use the
+same mode and database on resume if the run pauses for clarification.
+
+```powershell
+.venv/Scripts/python.exe -m backend.app.agent.intake_cli --analyse start "Data Analyst, London, UK. Target 30 postings."
+```
+
+- **Demand** counts retained postings, ranks employers, and reports posting
+  dates plus the number posted in the latest 7 and 30 UTC calendar days.
+- **Compensation** reports the share of all retained postings with explicitly
+  disclosed structured pay. Annual percentiles use the midpoint of each
+  compatible range or its single stated bound. Hourly, daily, weekly, and
+  monthly figures use 2,080 hours, 260 working days, 52 weeks, and 12 months
+  per year. If the field lacks a pay period, the code looks for a matching
+  amount and period in the supplied ad snippet. The calculation uses market
+  currency and leaves pay with unknown periods or different currencies out
+  of the percentiles. See the [Adzuna API schema](https://developer.adzuna.com/swagger/spec/test2.json).
+- **Skills** uses [LangGraph Send](https://docs.langchain.com/oss/python/langgraph/use-graph-api#3-decide-if-you-need-send-or-command)
+  to send up to 20 postings per Gemini call, with up to three calls in
+  parallel. It checks skill names against posting text, merges known aliases,
+  and counts each skill once per posting. Percentages use postings with
+  extraction results. The preview shows coverage and includes the posting IDs
+  behind each skill count.
+
+Adzuna provides description snippets, so the extracted skills and pay periods
+reflect the text available in the API response.
+
 ### Full workflow wiring
 
 `open_graph(nodes, database)` opens a SQLite checkpointer and yields the compiled

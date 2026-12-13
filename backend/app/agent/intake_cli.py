@@ -1,11 +1,11 @@
-"""Start or resume a hiring intake and optionally fetch live Adzuna postings."""
+"""Start or resume a hiring intake, job search, or market analysis."""
 
 import argparse
 import json
 import sys
 from uuid import uuid4
 
-from langchain_core.exceptions import ModelAPIError, OutputParserException
+from langchain_core.exceptions import ModelError, OutputParserException
 from langgraph.types import Command
 from pydantic import ValidationError
 
@@ -17,7 +17,9 @@ from .search import SearchError
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", help="SQLite checkpoint file")
-    parser.add_argument("--search", action="store_true", help="Plan and fetch live job postings")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--search", action="store_true", help="Plan and fetch live job postings")
+    mode.add_argument("--analyse", action="store_true", help="Search and analyse matching postings")
     subcommands = parser.add_subparsers(dest="action", required=True)
     start = subcommands.add_parser("start")
     start.add_argument("request")
@@ -25,13 +27,17 @@ def main() -> int:
     resume.add_argument("thread_id")
     resume.add_argument("answers", nargs="*")
     args = parser.parse_args()
-    database = args.db or ("scout-search.sqlite" if args.search else "scout-intake.sqlite")
+    database = args.db or (
+        "scout-analysis.sqlite" if args.analyse else
+        "scout-search.sqlite" if args.search else
+        "scout-intake.sqlite"
+    )
 
     thread_id = uuid4().hex if args.action == "start" else args.thread_id
     config = {"configurable": {"thread_id": thread_id}}
     print(f"Thread ID {thread_id}", flush=True)
     try:
-        with open_graph(database=database, search=args.search) as graph:
+        with open_graph(database=database, search=args.search, analyse=args.analyse) as graph:
             if args.action == "start":
                 if not args.request.strip():
                     parser.error("Hiring request cannot be blank")
@@ -47,7 +53,7 @@ def main() -> int:
     except (MissingSetting, SearchError) as error:
         print(error, file=sys.stderr)
         return 1
-    except (ModelAPIError, OutputParserException, ValidationError) as error:
+    except (ModelError, OutputParserException, ValidationError) as error:
         print(f"Gemini workflow failed ({type(error).__name__}).", file=sys.stderr)
         return 1
 
@@ -57,7 +63,7 @@ def main() -> int:
             print(error)
         for index, question in enumerate(prompt["questions"], start=1):
             print(f"{index}. {question}")
-    elif args.search:
+    elif args.search or args.analyse:
         postings = result["postings"]
         summary = {
             "plan": result["plan"],
@@ -72,6 +78,12 @@ def main() -> int:
                 for job in postings
             ],
         }
+        if args.analyse:
+            summary.update({
+                "analysis_date": result["analysis_date"],
+                "stats": result["stats"],
+                "analysis_errors": result["errors"],
+            })
         print(json.dumps(summary, indent=2))
     else:
         print(json.dumps(result["details"], indent=2, ensure_ascii=False))
