@@ -5,6 +5,15 @@ workflow. Gemini assesses hiring requests and asks targeted questions when the
 role or location needs clarification. The graph accepts search and reporting
 functions through `ScoutNodes`.
 
+## Submission
+
+| Run | Walkthrough | Brief |
+| --- | --- | --- |
+| Data Analyst, Bangalore | [Clear request](samples/clear-data-analyst-bangalore/run.md) | [Markdown](samples/clear-data-analyst-bangalore/brief.md) · [JSON](samples/clear-data-analyst-bangalore/brief.json) |
+| Engineer, Texas | [Clarification and resume](samples/ambiguous-engineer-texas/run.md) | [Markdown](samples/ambiguous-engineer-texas/brief.md) · [JSON](samples/ambiguous-engineer-texas/brief.json) |
+
+[One-page technical write-up](docs/technical-writeup.md) · [Video walkthrough](demo/walkthrough.mp4)
+
 ## Web dashboard
 
 Complete the Python setup below first. Build the React frontend with
