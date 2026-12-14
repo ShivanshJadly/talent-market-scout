@@ -44,19 +44,6 @@ the same thread after a refresh. For frontend development, keep FastAPI on port
 8000 and run `npm --prefix frontend run dev` in a second terminal. Vite proxies
 the API to FastAPI.
 
-## Render demo
-
-The [Render Blueprint](render.yaml) builds and serves React and FastAPI in one
-container. Import the repository as a Blueprint and provide the Gemini and
-Adzuna keys plus a strong `SCOUT_ACCESS_PASSWORD` in Render's environment
-settings. The reviewer signs in as `scout` with that password. The public
-`/healthz` endpoint reports service readiness. See [Render Blueprint setup](https://render.com/docs/infrastructure-as-code).
-
-The Blueprint uses Render's free web service for demos. Render can recycle its
-local SQLite files on restarts, redeploys, and idle shutdowns. For persistence
-on a service with a mounted volume, set `SCOUT_DB_PATH` to a writable SQLite
-file there and run one replica and one worker. See [Render free service limits](https://render.com/docs/free#free-web-services).
-
 ## Setup
 
 Run from the repository root in PowerShell with Python 3.12.
